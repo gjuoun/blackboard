@@ -112,10 +112,28 @@ html[data-doc-wide] .doc-body, html[data-doc-wide] .doc-grid main > div { max-wi
 .frontmatter-error { margin: 0 0 24px; padding: 8px 12px; border: 1px solid var(--destructive); border-radius: 12px; font-size: 13px; }
 .frontmatter-error p { margin: 0 0 6px; color: var(--destructive); }
 .legacy-mark { background: var(--mark); border-bottom: 1px dashed var(--mark-line); cursor: help; }
-.mermaid-block { margin: 16px 0; }
+.mermaid-block { margin: 16px 0; position: relative; }
 .mermaid-block.is-rendered .mermaid-src { display: none; }
 .mermaid-svg { overflow-x: auto; }
 .mermaid-error { color: var(--destructive); font-size: 13px; }
+
+/* The expand affordance: there on hover, there on focus, quiet until asked for. */
+.mermaid-expand { position: absolute; top: 4px; right: 4px; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--card) 86%, transparent); color: var(--muted-foreground); opacity: 0; transition: opacity .12s ease, color .12s ease; }
+.mermaid-expand > svg { width: 14px; height: 14px; }
+.mermaid-block:hover .mermaid-expand, .mermaid-expand:focus-visible { opacity: 1; color: var(--foreground); }
+.mermaid-expand:focus-visible { outline: 3px solid color-mix(in srgb, var(--ring) 50%, transparent); outline-offset: 1px; }
+
+/* The fullscreen diagram preview: a scrim over the page, the diagram's copy between it and the bar. */
+.mermaid-zoom { position: fixed; inset: 0; z-index: 60; display: block; }
+.mermaid-zoom-scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--background) 88%, transparent); backdrop-filter: blur(3px); }
+.mermaid-zoom-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.mermaid-zoom-pan { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; touch-action: none; will-change: transform; cursor: grab; }
+.mermaid-zoom-pan > svg { display: block; max-width: none; max-height: none; }
+.mermaid-zoom-bar { position: absolute; top: 12px; right: 12px; z-index: 2; display: flex; gap: 8px; }
+.mermaid-zoom-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--muted-foreground); font-size: 13px; line-height: 1; }
+.mermaid-zoom-btn:hover { color: var(--foreground); }
+.mermaid-zoom-btn:focus-visible { outline: 3px solid color-mix(in srgb, var(--ring) 50%, transparent); outline-offset: 1px; }
+.mermaid-zoom-btn > svg { width: 15px; height: 15px; }
 
 /* A comment or reply body: the markdown pipeline's output, at comment scale — tight blocks, no
    heading hierarchy, code and quotes that match the doc's own tokens. */
