@@ -332,7 +332,8 @@ the list says which choices stay aligned. Regenerate the shipped subsets with
 ## Titles, icons and share cards
 
 - Each tab title is the doc's own title (`Doc title · Blackboard`); Home is `Sessions · Blackboard`.
-- The site icon is `public/icon.svg` (plus `favicon.ico` and `apple-icon.png`).
+- Both apps ship `public/icon.svg`, with `favicon.ico` as the raster fallback; the web app also
+  has `apple-icon.png` for the iOS home screen.
 - `/og.png` and `/s/<id>/og.png` draw the share cards that social apps show. The
   card's built-in font draws Latin text only, so a title with other scripts falls back to the file name.
 - Set `BLACKBOARD_URL` (for example `https://notes.example.com`) when the app is reachable from outside, so
