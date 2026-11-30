@@ -36,7 +36,7 @@ const useMediaQuery = (query: string) =>
 
 const post = (url: string, body: unknown) =>
   fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
-    .then((res) => (res.ok ? unwrapJson(res.json()) : null))
+    .then(async (res) => (res.ok ? unwrapJson(await res.json()) : null))
     .catch(() => null);
 
 /** The view the URL asked for (`?f=…`), read once after mount — the server render cannot see it. */
