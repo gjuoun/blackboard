@@ -36,6 +36,11 @@ export const Route = createRootRoute({
       { name: "twitter:description", content: DESCRIPTION },
     ],
     links: [
+      // The SVG is the icon everywhere it is supported; the ico is the raster fallback and the
+      // apple-touch-icon is what iOS puts on the home screen.
+      { rel: "icon", href: "/icon.svg", type: "image/svg+xml" },
+      { rel: "icon", href: "/favicon.ico", sizes: "16x16 32x32 48x48" },
+      { rel: "apple-touch-icon", href: "/apple-icon.png" },
       { rel: "stylesheet", href: tailwindCss },
       { rel: "stylesheet", href: katexCss },
       { rel: "stylesheet", href: syntaxCss },

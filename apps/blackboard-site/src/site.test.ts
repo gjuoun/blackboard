@@ -119,6 +119,16 @@ describe("the deployed shape", () => {
 
   test("the build ships nothing but the pages and their assets", () => {
     const top = readdirSync(dist).sort();
-    expect(top).toEqual(["_astro", "_redirects", "assets", "fonts", "index.html", "ui-mock", "zh"]);
+    expect(top).toEqual([
+      "_astro",
+      "_redirects",
+      "assets",
+      "favicon.ico",
+      "fonts",
+      "icon.svg",
+      "index.html",
+      "ui-mock",
+      "zh",
+    ]);
   });
 });
