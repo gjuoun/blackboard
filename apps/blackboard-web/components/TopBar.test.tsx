@@ -37,22 +37,26 @@ function render(doc: Record<string, unknown> | null, over: { desktop?: boolean; 
 }
 
 describe("TopBar doc toggles", () => {
-  test("a doc page shows both toggles, on desktop and on a phone", () => {
-    for (const width of [true, false]) {
-      const html = render({ ...DOC }, { desktop: width });
-      expect(html).toContain('data-testid="toggle-comments"');
-      expect(html).toContain('data-testid="toggle-toc"');
-    }
+  test("a desktop doc page has no bar — the left column carries the chrome", () => {
+    const html = render({ ...DOC }, { desktop: true });
+    expect(html).toBe("");
+  });
+
+  test("a phone doc page keeps the bar and both toggles", () => {
+    const html = render({ ...DOC }, { desktop: false });
+    expect(html).toContain('data-testid="top-bar"');
+    expect(html).toContain('data-testid="toggle-comments"');
+    expect(html).toContain('data-testid="toggle-toc"');
   });
 
   test("the comments badge rides the toggle", () => {
-    const html = render({ ...DOC, open: 3 });
+    const html = render({ ...DOC, open: 3 }, { desktop: false });
     expect(html).toContain('data-testid="toggle-comments"');
-    expect(html).toMatch(/data-testid="toggle-comments"[\s\S]*<span[^>]*>3<\/span>/);
+    expect(html).toMatch(/data-testid="toggle-comments"[\s\S]*>3<\/span>/);
   });
 
   test("a doc with one section keeps comments only", () => {
-    const code = render({ ...DOC, hasToc: false, open: 0 });
+    const code = render({ ...DOC, hasToc: false, open: 0 }, { desktop: false });
     expect(code).toContain('data-testid="toggle-comments"');
     expect(code).not.toContain('data-testid="toggle-toc"');
   });

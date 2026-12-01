@@ -1,28 +1,20 @@
 "use client";
 
 import { Button } from "@gjuoun/bb-ui/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@gjuoun/bb-ui/components/ui/dropdown-menu";
 import { cn } from "@gjuoun/bb-ui/lib/utils";
-import { ChevronDown, ListTree, MessageSquare, MoreHorizontal } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
-import { copyText } from "@/lib/clipboard";
 import { sessionIdOf } from "@/lib/session-id";
-import { setChrome, togglePanel, useChrome, useIsDesktop } from "./chrome";
+import { useChrome, useIsDesktop } from "./chrome";
+import { DocControls } from "./DocControls";
 import { useNav } from "./nav";
-import { ReadingSettings } from "./ReadingSettings";
 import { WorkspaceBarControls } from "./WorkspaceBarControls";
 
 /**
- * The one bar across the top of every page: the brand, then (on a doc) Contents and Comments
- * toggles and a ⋯ menu for everything else. On a phone the actions live in a bottom pill.
+ * The bar across the top of the inbox, the workspace and a phone's doc page: the brand, then (on a
+ * doc) the reader's controls. A DESKTOP DOC PAGE HAS NO BAR — its chrome lives in the left column
+ * (`DocRail`), which is why this yields there: a 52px band over three columns whose whole content
+ * was "Blackboard" once was pure waste (Jun, 2026-12-01).
  */
 export function TopBar() {
   const { pathname, Link } = useNav();
@@ -41,23 +33,8 @@ export function TopBar() {
   useEffect(() => {
     document.documentElement.toggleAttribute("data-wrap-code", chrome.wrapCode);
   }, [chrome.wrapCode]);
-  const copy = (text: string) => void navigator.clipboard?.writeText(text);
-  const copyTitle = () => {
-    if (doc) void copyText(doc.title);
-  };
-  const docToggles = (
-    <>
-      <DropdownMenuCheckboxItem
-        checked={chrome.showResolved}
-        onCheckedChange={(v) => setChrome({ showResolved: v })}
-      >
-        Show resolved comments
-      </DropdownMenuCheckboxItem>
-      <DropdownMenuCheckboxItem checked={chrome.wrapCode} onCheckedChange={(v) => setChrome({ wrapCode: v })}>
-        Wrap code blocks
-      </DropdownMenuCheckboxItem>
-    </>
-  );
+  // A desktop doc page is framed by its own column: no bar, and the rail carries the controls.
+  if (desktop && active) return null;
 
   return (
     <header
@@ -104,111 +81,7 @@ export function TopBar() {
           data-expanded={expanded}
           className="md:contents max-md:flex max-md:flex-1 max-md:items-center max-md:justify-around max-md:gap-1 max-md:data-[expanded=false]:hidden"
         >
-          {doc?.readable ? (
-            <>
-              <span className="bg-border hidden h-5 w-px shrink-0 md:block" aria-hidden />
-              {doc.hasToc ? (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-pressed={desktop ? chrome.tocOpen : chrome.sheet === "toc"}
-                  aria-label="Contents"
-                  title="Contents"
-                  data-testid="toggle-toc"
-                  onClick={() => togglePanel("toc", desktop)}
-                  className={cn(
-                    "shrink-0",
-                    (desktop ? chrome.tocOpen : chrome.sheet === "toc") && "bg-card border-border border",
-                  )}
-                >
-                  <ListTree />
-                </Button>
-              ) : null}
-            </>
-          ) : null}
-          {/* Every session kind carries comments, so the comments toggle is not gated on readability.
-            A code file (readable=false) still has no TOC button above. */}
-          {doc ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-pressed={desktop ? chrome.cmOpen : chrome.sheet === "cm"}
-              aria-label="Comments"
-              title="Comments"
-              data-testid="toggle-comments"
-              onClick={() => togglePanel("cm", desktop)}
-              className={cn(
-                "shrink-0 gap-1.5 px-2",
-                (desktop ? chrome.cmOpen : chrome.sheet === "cm") && "bg-card border-border border",
-              )}
-            >
-              <MessageSquare />
-              {doc.open > 0 ? (
-                <span className="bg-primary-soft text-primary rounded-full px-1.5 text-xs leading-[18px] font-semibold">
-                  {doc.open}
-                </span>
-              ) : null}
-            </Button>
-          ) : null}
-
-          {/* Reading settings live in the bar at every width: one icon keeps the palette and font
-            controls one click away on a phone without a duplicate entry in the ⋯ menu. */}
-          <ReadingSettings />
-
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="More"
-                title="More"
-                data-testid="bar-menu"
-                className={cn("shrink-0", !doc && "max-md:hidden")}
-              >
-                <MoreHorizontal />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-64">
-              {/* Phone: the document title heads the menu, and the menu holds only what a phone reader needs. */}
-              <div className="md:hidden">
-                {doc ? (
-                  <>
-                    <DropdownMenuLabel
-                      className="text-foreground line-clamp-2 py-1.5 text-sm leading-snug font-semibold whitespace-normal"
-                      data-testid="menu-title"
-                    >
-                      {doc.title}
-                    </DropdownMenuLabel>
-                    <DropdownMenuItem asChild>
-                      <Link href="/inbox">← Inbox</Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => copy(window.location.href)}>Copy link</DropdownMenuItem>
-                    <DropdownMenuItem onSelect={copyTitle}>Copy title</DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    {docToggles}
-                  </>
-                ) : null}
-              </div>
-              {/* Desktop: the menu as it was. */}
-              <div className="max-md:hidden">
-                {doc ? (
-                  <>
-                    <DropdownMenuLabel>This document</DropdownMenuLabel>
-                    <DropdownMenuItem inset onSelect={() => copy(doc.path)}>
-                      Copy file path
-                    </DropdownMenuItem>
-                    <DropdownMenuItem inset onSelect={copyTitle}>
-                      Copy title
-                    </DropdownMenuItem>
-                    {docToggles}
-                    <DropdownMenuSeparator />
-                  </>
-                ) : null}
-                <DropdownMenuItem onSelect={() => history.back()}>Back</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => history.forward()}>Forward</DropdownMenuItem>
-              </div>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <DocControls doc={doc} variant="bar" />
         </div>
         <Button
           variant="ghost"
