@@ -48,7 +48,3 @@ export const CommentArgs = z
     message: "comment needs --quote <passage> or --general",
   });
 export type CommentArgs = z.infer<typeof CommentArgs>;
-
-/** `db migrate --dry-run`: the flag as given. */
-export const MigrateArgs = z.object({ dry: z.boolean().optional() });
-export type MigrateArgs = z.infer<typeof MigrateArgs>;

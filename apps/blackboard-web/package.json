@@ -47,8 +47,7 @@
     "test": "bun test",
     "test:update": "UPDATE_SNAPSHOTS=1 bun test test/cli-snapshot.test.ts test/wire-snapshot.test.ts",
     "prepublishOnly": "bun run typecheck && bun run lint && bun test",
-    "build:server": "bun scripts/build-server.ts",
-    "db:generate": "bunx drizzle-kit generate && bun scripts/gen-migrations.ts"
+    "build:server": "bun scripts/build-server.ts"
   },
   "publishConfig": {
     "access": "public"
@@ -73,8 +72,6 @@
     "@types/react-dom": "^19",
     "@types/unist": "^3.0.3",
     "@vitejs/plugin-react": "^6.0.1",
-    "drizzle-kit": "^0.31.11",
-    "drizzle-orm": "^0.45.4",
     "happy-dom": "^21.0.4",
     "hono": "^4.13.17",
     "katex": "^0.16.47",

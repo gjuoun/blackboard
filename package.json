@@ -16,7 +16,6 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "format:check": "bunx biome check --formatter-enabled=true --linter-enabled=false --assist-enabled=false .",
-    "test": "bun test",
-    "db:generate": "bun run --cwd apps/blackboard-web db:generate"
+    "test": "bun test"
   }
 }
