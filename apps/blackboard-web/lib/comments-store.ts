@@ -1,159 +1,117 @@
-import { Pipe, Safe } from "@gjuoun/safe-ts";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { Safe } from "@gjuoun/safe-ts";
 import type { QuoteSelector } from "./anchor";
 import type { ChangeBus } from "./change-bus";
-import { type Comment, type CommentFile, commentId, replyId } from "./comments-file";
-import type { CommentRow, CommentsRepo } from "./db/repos/comments";
-import type { ContentBlocksRepo } from "./db/repos/content-blocks";
-import { type ApiFailure, failures, IoFailure } from "./errors";
+import { type Comment, type CommentFile, commentId, readComments, replyId } from "./comments-file";
+import { type ApiFailure, failures, type IoFailure, type LockTimeout } from "./errors";
+import { gated, writeAtomic } from "./json-file";
+import type { Lock } from "./lock";
+import { sessionCommentsPath } from "./session-model";
 
 export type { Comment, CommentFile, Reply } from "./comments-file";
 export { readComments } from "./comments-file";
 
 /**
- * The comment store, backed by `blackboard.db` (comments + reviews tables). The public model is still
- * the JSON-era `CommentFile` shape — `docs`-keyed comment lists and a reviews list — so nothing on
- * the wire or in the CLI output moves. Reads and writes are whole-row: a comment's reply thread lives
- * in its `replies` column and is always fetched, patched and stored as one.
+ * The comment store, backed by `sessions/<id>/comments.json` under `<home>`. The public model is
+ * the `CommentFile` shape — `docs`-keyed comment lists — so nothing on the wire or in the CLI
+ * output moves. Reads and writes are whole-file: a comment's reply thread lives in its `replies`
+ * array and is always fetched, patched and stored as one.
  */
 
 const now = () => new Date().toISOString();
-
-const toComment = (row: CommentRow): Comment => {
-  // Property order is the wire: the JSON file wrote quote/general right after id, and snapshots (and
-  // any client diffing raw bodies) see key order. Build it in that order, not row order.
-  const c: Comment = { id: row.id } as Comment;
-  if (row.anchor === "quote" && row.quote) c.quote = row.quote;
-  if (row.anchor === "general") c.general = true;
-  c.body = row.body;
-  if (row.images?.length) c.images = row.images;
-  c.author = row.author;
-  c.createdAt = row.createdAt;
-  c.status = row.status as Comment["status"];
-  c.replies = row.replies;
-  if (row.editedAt) c.editedAt = row.editedAt;
-  if (row.resolvedAt) {
-    c.resolvedAt = row.resolvedAt;
-    c.resolvedBy = row.resolvedBy ?? undefined;
-  }
-  if (row.reopenedAt) {
-    c.reopenedAt = row.reopenedAt;
-    c.reopenedBy = row.reopenedBy ?? undefined;
-  }
-  return c;
-};
 
 export type Anchor = { quote: QuoteSelector } | { general: true };
 
 const notFound = (id: string, doc?: string) =>
   failures.IoFailure(`comment ${id} not found${doc ? ` in ${doc}` : ""}`, 404);
 const replyNotFound = (id: string, cId: string) => failures.IoFailure(`reply ${id} not found on ${cId}`, 404);
+const failure = (error: unknown): IoFailure =>
+  failures.IoFailure(error instanceof Error ? error.message : String(error), 500);
 
-/** A block lookup that may fail is worth "no block": the comment still answers. */
-const orNull = <A>(safe: Safe<A, unknown>) =>
-  Safe.pipe(
-    safe,
-    Pipe.catchTag("DbFailure", () => Safe.ok(null as A | null)),
-  ) as unknown as Safe<A | null, never>;
+/** The comment file for one session: `sessions/<id>/comments.json` under the home. */
+const fileFor = (home: string, sessionId: string): string => sessionCommentsPath(home, sessionId);
 
-/** The comment store: one document's review surface, read and written whole. */
+/** The comment store: one document's review surface, read and written whole under the file lock. */
 export class CommentsStore {
   constructor(
-    private readonly repo: CommentsRepo,
-    private readonly contentBlocks: ContentBlocksRepo,
+    private readonly lock: Lock,
     private readonly bus?: ChangeBus,
   ) {}
 
-  private mark(row: { documentId: string }): void {
-    this.bus?.publish(row.documentId);
+  private mark(documentId: string): void {
+    this.bus?.publish(documentId);
   }
 
-  private row(home: string, id: string, doc: string): Safe<CommentRow, ApiFailure> {
-    const repo = this.repo;
+  /** Read, change and write a comment file under `<file>.lock`, shared by every process. */
+  private mutate<A>(
+    file: string,
+    change: (current: CommentFile) => Safe<A, ApiFailure>,
+  ): Safe<A, ApiFailure> {
+    const lock = this.lock;
     return Safe.try(function* () {
-      const found = (yield repo.get(home, id)) as CommentRow | null;
-      if (found) return found;
-      return (yield Safe.err(notFound(id, doc))) as never;
-    });
+      // The lock file lives in the same folder, so the folder must exist before it is taken.
+      yield Safe.call(() => mkdirSync(dirname(file), { recursive: true }), failure);
+      return (yield gated(file, () =>
+        lock.withLock(
+          file,
+          () =>
+            Safe.try(function* () {
+              const current = (yield Safe.call(() => readComments(file), failure)) as CommentFile;
+              const result = (yield change(current)) as A;
+              yield Safe.call(() => writeAtomic(file, current), failure);
+              return result;
+            }) as unknown as Safe<A, ApiFailure>,
+        ),
+      )) as A;
+    }) as unknown as Safe<A, ApiFailure>;
   }
 
-  /** Whole-row rewrite: read-modify-write happens through the repo's per-row update path. */
-  private save(home: string, row: CommentRow): Safe<CommentRow, ApiFailure> {
-    const repo = this.repo;
-    return Safe.try(function* () {
-      const saved = (yield repo.updateRow(home, row)) as CommentRow | null;
-      if (saved) return saved;
-      return (yield Safe.err(notFound(row.id))) as never;
-    });
-  }
-
-  /**
-   * The comment as the wire carries it, with its block's present state folded in. `block` is only
-   * attached when the block moved or died — a current anchor adds nothing but id churn.
-   */
-  private withBlock(home: string, row: CommentRow): Safe<Comment, ApiFailure> {
-    const blocks = this.contentBlocks;
-    return Safe.try(function* () {
-      const c = toComment(row);
-      if (!row.blockId || row.blockRev == null) return c;
-      const block = (yield blocks.get(home, row.blockId)) as {
-        deletedAt: string | null;
-        rev: number;
-        text: string;
-      } | null;
-      if (!block) {
-        c.block = { id: row.blockId, rev: row.blockRev, state: "deleted" };
-        return c;
-      }
-      if (block.deletedAt) {
-        const before = (yield orNull(blocks.revText(home, row.blockId, row.blockRev))) as string | null;
-        c.block = { id: row.blockId, rev: row.blockRev, state: "deleted", before: before ?? undefined };
-        return c;
-      }
-      if (block.rev === row.blockRev) return c;
-      const before = (yield orNull(blocks.revText(home, row.blockId, row.blockRev))) as string | null;
-      c.block = {
-        id: row.blockId,
-        rev: row.blockRev,
-        state: "modified",
-        before: before ?? undefined,
-        after: block.text,
-      };
-      return c;
-    });
+  private readFile(home: string, sessionId: string): Safe<CommentFile, ApiFailure> {
+    const file = fileFor(home, sessionId);
+    return Safe.call(() => readComments(file), failure) as unknown as Safe<CommentFile, ApiFailure>;
   }
 
   /** The session's comments as a CommentFile: `docs` keyed by doc basename. */
   read(home: string, sessionId: string): Safe<CommentFile, ApiFailure> {
-    const self = this;
-    return Safe.try(function* () {
-      const rows = (yield self.repo.list(home, sessionId)) as CommentRow[];
-      const docs: Record<string, Comment[]> = {};
-      for (const row of rows) {
-        const c = (yield self.withBlock(home, row)) as Comment;
-        (docs[row.doc] ??= []).push(c);
-      }
-      return { version: 1, docs };
-    });
+    return this.readFile(home, sessionId);
   }
 
   /** Open comments across the session — the session row's count. */
   countOpen(home: string, sessionId: string): Safe<number, ApiFailure> {
-    const repo = this.repo;
+    const self = this;
     return Safe.try(function* () {
-      const rows = (yield repo.list(home, sessionId)) as CommentRow[];
-      return rows.filter((r) => r.status === "open").length;
-    });
+      const file = (yield self.readFile(home, sessionId)) as CommentFile;
+      let n = 0;
+      for (const list of Object.values(file.docs)) n += list.filter((c) => c.status === "open").length;
+      return n;
+    }) as unknown as Safe<number, ApiFailure>;
+  }
+
+  /** The newest timestamp any comment carries — the session row's comment-side update time. */
+  latestAt(home: string, sessionId: string): Safe<string | null, ApiFailure> {
+    const self = this;
+    return Safe.try(function* () {
+      const file = (yield self.readFile(home, sessionId)) as CommentFile;
+      let latest: string | null = null;
+      for (const list of Object.values(file.docs))
+        for (const c of list)
+          for (const at of [c.createdAt, c.editedAt, c.resolvedAt, c.reopenedAt])
+            if (at && (!latest || at > latest)) latest = at;
+      return latest;
+    }) as unknown as Safe<string | null, ApiFailure>;
   }
 
   /** Every comment on the session with its doc key, in creation order. */
   list(home: string, sessionId: string): Safe<(Comment & { doc: string })[], ApiFailure> {
     const self = this;
     return Safe.try(function* () {
-      const rows = (yield self.repo.list(home, sessionId)) as CommentRow[];
+      const file = (yield self.readFile(home, sessionId)) as CommentFile;
       const out: (Comment & { doc: string })[] = [];
-      for (const r of rows) out.push({ ...((yield self.withBlock(home, r)) as Comment), doc: r.doc });
+      for (const [doc, list] of Object.entries(file.docs)) for (const c of list) out.push({ ...c, doc });
+      out.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
       return out;
-    });
+    }) as unknown as Safe<(Comment & { doc: string })[], ApiFailure>;
   }
 
   add(
@@ -164,108 +122,147 @@ export class CommentsStore {
   ): Safe<Comment, ApiFailure> {
     const self = this;
     return Safe.try(function* () {
-      // The quote's semantic identity: the live block it landed on, and the block's rev right now.
-      // resolveQuote answers null for a quote nothing holds (stays an orphan).
-      const resolution = (
-        "quote" in input ? yield orNull(self.contentBlocks.resolveQuote(home, sessionId, input.quote)) : null
-      ) as { blockId: string; blockRev: number } | null;
-      const saved = (yield self.repo.add(home, {
-        id: commentId(),
-        documentId: sessionId,
-        doc,
-        anchor: "quote" in input ? "quote" : "general",
-        quote: "quote" in input ? input.quote : null,
-        blockId: resolution?.blockId ?? null,
-        blockRev: resolution?.blockRev ?? null,
-        body: input.body,
-        images: input.images ?? null,
-        author: input.author,
-        createdAt: now(),
-        editedAt: null,
-        status: "open",
-        resolvedAt: null,
-        resolvedBy: null,
-        reopenedAt: null,
-        reopenedBy: null,
-        replies: [],
-      })) as CommentRow;
-      self.mark({ documentId: sessionId });
-      return toComment(saved);
+      const c = (yield self.mutate(fileFor(home, sessionId), (current) => {
+        const comment: Comment = { id: commentId() } as Comment;
+        if ("quote" in input) comment.quote = input.quote;
+        else comment.general = true;
+        comment.body = input.body;
+        if (input.images?.length) comment.images = input.images;
+        comment.author = input.author;
+        comment.createdAt = now();
+        comment.status = "open";
+        comment.replies = [];
+        (current.docs[doc] ??= []).push(comment);
+        return Safe.ok(comment);
+      })) as Comment;
+      self.mark(sessionId);
+      return c;
     });
   }
 
   reply(
     home: string,
+    sessionId: string,
     id: string,
     doc: string,
     input: { body: string; author: string; joinReplyId?: string },
   ): Safe<Comment, ApiFailure> {
     const self = this;
     return Safe.try(function* () {
-      const row = (yield self.row(home, id, doc)) as CommentRow;
-      if (input.joinReplyId !== undefined && !row.replies.some((r) => r.id === input.joinReplyId)) {
-        return (yield Safe.err(replyNotFound(input.joinReplyId, id))) as never;
-      }
-      const saved = (yield self.save(home, {
-        ...row,
-        replies: [
-          ...row.replies,
-          { id: replyId(), body: input.body, author: input.author, createdAt: now() },
-        ],
-      })) as CommentRow;
-      self.mark(saved);
-      return toComment(saved);
+      const c = (yield self.mutate(
+        fileFor(home, sessionId),
+        (current) =>
+          Safe.try(function* () {
+            const comment = current.docs[doc]?.find((x) => x.id === id);
+            if (!comment) return (yield Safe.err(notFound(id, doc))) as never;
+            if (input.joinReplyId !== undefined && !comment.replies.some((r) => r.id === input.joinReplyId))
+              return (yield Safe.err(replyNotFound(input.joinReplyId, id))) as never;
+            comment.replies.push({ id: replyId(), body: input.body, author: input.author, createdAt: now() });
+            return comment;
+          }) as unknown as Safe<Comment, ApiFailure>,
+      )) as Comment;
+      self.mark(sessionId);
+      return c;
     });
   }
 
-  edit(home: string, id: string, doc: string, body: string): Safe<Comment, ApiFailure> {
+  edit(home: string, sessionId: string, id: string, doc: string, body: string): Safe<Comment, ApiFailure> {
     const self = this;
     return Safe.try(function* () {
-      const r = (yield self.repo.update(home, id, body)) as CommentRow | null;
-      if (!r) return (yield Safe.err(notFound(id, doc))) as never;
-      self.mark(r);
-      return toComment(r);
+      const c = (yield self.mutate(
+        fileFor(home, sessionId),
+        (current) =>
+          Safe.try(function* () {
+            const comment = current.docs[doc]?.find((x) => x.id === id);
+            if (!comment) return (yield Safe.err(notFound(id, doc))) as never;
+            comment.body = body;
+            comment.editedAt = now();
+            return comment;
+          }) as unknown as Safe<Comment, ApiFailure>,
+      )) as Comment;
+      self.mark(sessionId);
+      return c;
     });
   }
 
-  remove(home: string, id: string, doc: string): Safe<Comment, ApiFailure> {
+  remove(home: string, sessionId: string, id: string, doc: string): Safe<Comment, ApiFailure> {
     const self = this;
     return Safe.try(function* () {
-      const r = (yield self.repo.remove(home, id)) as CommentRow | null;
-      if (!r) return (yield Safe.err(notFound(id, doc))) as never;
-      self.mark(r);
-      return toComment(r);
+      const c = (yield self.mutate(
+        fileFor(home, sessionId),
+        (current) =>
+          Safe.try(function* () {
+            const list = current.docs[doc] ?? [];
+            const index = list.findIndex((x) => x.id === id);
+            if (index < 0) return (yield Safe.err(notFound(id, doc))) as never;
+            const removed = list.splice(index, 1)[0];
+            if (list.length === 0) delete current.docs[doc];
+            return removed;
+          }) as unknown as Safe<Comment, ApiFailure>,
+      )) as Comment;
+      self.mark(sessionId);
+      return c;
     });
   }
 
-  editReply(home: string, id: string, rId: string, doc: string, body: string): Safe<Comment, ApiFailure> {
+  editReply(
+    home: string,
+    sessionId: string,
+    id: string,
+    rId: string,
+    doc: string,
+    body: string,
+  ): Safe<Comment, ApiFailure> {
     const self = this;
     return Safe.try(function* () {
-      const row = (yield self.row(home, id, doc)) as CommentRow;
-      if (!row.replies.some((r) => r.id === rId)) return (yield Safe.err(replyNotFound(rId, id))) as never;
-      const replies = row.replies.map((r) => (r.id === rId ? { ...r, body, editedAt: now() } : r));
-      const saved = (yield self.save(home, { ...row, replies })) as CommentRow;
-      self.mark(saved);
-      return toComment(saved);
+      const c = (yield self.mutate(
+        fileFor(home, sessionId),
+        (current) =>
+          Safe.try(function* () {
+            const comment = current.docs[doc]?.find((x) => x.id === id);
+            if (!comment) return (yield Safe.err(notFound(id, doc))) as never;
+            if (!comment.replies.some((r) => r.id === rId))
+              return (yield Safe.err(replyNotFound(rId, id))) as never;
+            comment.replies = comment.replies.map((r) =>
+              r.id === rId ? { ...r, body, editedAt: now() } : r,
+            );
+            return comment;
+          }) as unknown as Safe<Comment, ApiFailure>,
+      )) as Comment;
+      self.mark(sessionId);
+      return c;
     });
   }
 
-  deleteReply(home: string, id: string, rId: string, doc: string): Safe<Comment, ApiFailure> {
+  deleteReply(
+    home: string,
+    sessionId: string,
+    id: string,
+    rId: string,
+    doc: string,
+  ): Safe<Comment, ApiFailure> {
     const self = this;
     return Safe.try(function* () {
-      const row = (yield self.row(home, id, doc)) as CommentRow;
-      if (!row.replies.some((r) => r.id === rId)) return (yield Safe.err(replyNotFound(rId, id))) as never;
-      const saved = (yield self.save(home, {
-        ...row,
-        replies: row.replies.filter((r) => r.id !== rId),
-      })) as CommentRow;
-      self.mark(saved);
-      return toComment(saved);
+      const c = (yield self.mutate(
+        fileFor(home, sessionId),
+        (current) =>
+          Safe.try(function* () {
+            const comment = current.docs[doc]?.find((x) => x.id === id);
+            if (!comment) return (yield Safe.err(notFound(id, doc))) as never;
+            if (!comment.replies.some((r) => r.id === rId))
+              return (yield Safe.err(replyNotFound(rId, id))) as never;
+            comment.replies = comment.replies.filter((r) => r.id !== rId);
+            return comment;
+          }) as unknown as Safe<Comment, ApiFailure>,
+      )) as Comment;
+      self.mark(sessionId);
+      return c;
     });
   }
 
   setStatus(
     home: string,
+    sessionId: string,
     id: string,
     doc: string,
     status: "open" | "resolved",
@@ -273,10 +270,31 @@ export class CommentsStore {
   ): Safe<Comment, ApiFailure> {
     const self = this;
     return Safe.try(function* () {
-      const r = (yield self.repo.setStatus(home, id, status, by)) as CommentRow | null;
-      if (!r) return (yield Safe.err(notFound(id, doc))) as never;
-      self.mark(r);
-      return toComment(r);
+      const c = (yield self.mutate(
+        fileFor(home, sessionId),
+        (current) =>
+          Safe.try(function* () {
+            const comment = current.docs[doc]?.find((x) => x.id === id);
+            if (!comment) return (yield Safe.err(notFound(id, doc))) as never;
+            if (status === "resolved") {
+              comment.status = "resolved";
+              comment.resolvedAt = now();
+              comment.resolvedBy = by;
+            } else {
+              const wasResolved = comment.resolvedAt !== undefined;
+              comment.status = "open";
+              delete comment.resolvedAt;
+              delete comment.resolvedBy;
+              if (wasResolved) {
+                comment.reopenedAt = now();
+                comment.reopenedBy = by;
+              }
+            }
+            return comment;
+          }) as unknown as Safe<Comment, ApiFailure>,
+      )) as Comment;
+      self.mark(sessionId);
+      return c;
     });
   }
 }

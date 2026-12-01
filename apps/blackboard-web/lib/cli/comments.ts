@@ -156,7 +156,7 @@ export function reply(
     }) as unknown as Safe<DocComment, ApiFailure>;
     const local = () =>
       Safe.try(function* () {
-        const c = (yield store.reply(home, commentId, doc, { body: text, author })) as DocComment;
+        const c = (yield store.reply(home, session.id, commentId, doc, { body: text, author })) as DocComment;
         return { ...c, doc };
       }) as unknown as Safe<DocComment, CliError>;
     return (yield route(home, api, local)) as DocComment;
@@ -200,7 +200,7 @@ export function status(
     }) as unknown as Safe<DocComment, ApiFailure>;
     const local = () =>
       Safe.try(function* () {
-        const c = (yield store.setStatus(home, id, doc, to, author)) as DocComment;
+        const c = (yield store.setStatus(home, session.id, id, doc, to, author)) as DocComment;
         return { ...c, doc };
       }) as unknown as Safe<DocComment, CliError>;
     return (yield route(home, api, local)) as DocComment;
