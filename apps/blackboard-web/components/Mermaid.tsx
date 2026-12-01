@@ -1,5 +1,7 @@
 "use client";
 
+import { decorateMermaidBlock } from "@/lib/mermaid-zoom";
+
 let counter = 0;
 
 /**
@@ -30,6 +32,7 @@ export async function renderMermaidIn(root: HTMLElement): Promise<void> {
       out.innerHTML = svg;
       block.append(out);
       block.classList.add("is-rendered");
+      decorateMermaidBlock(block);
     } catch (err) {
       const note = document.createElement("p");
       note.className = "mermaid-error";
