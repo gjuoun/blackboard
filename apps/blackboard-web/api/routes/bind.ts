@@ -1,8 +1,8 @@
 import { Pipe, Safe } from "@gjuoun/safe-ts";
 import { Hono } from "hono";
 import type { z } from "zod";
+import type { AgentInput, AgentsStore } from "../../lib/agents-store";
 import { BindPostBody, bindReject, decodeBody, jsonBody } from "../../lib/body-schema";
-import type { AgentInput, AgentsRepo } from "../../lib/db/repos/agents";
 import { type ApiFailure, failures, type InvalidInput, sessionNotFound } from "../../lib/errors";
 import { getHome } from "../../lib/home";
 import type { Session, SessionsStore } from "../../lib/sessions";
@@ -11,7 +11,7 @@ import { json } from "../platform/http/envelope";
 /**
  * The agent bridge: a document is bound to the pi session that opened it, and the API posts each
  * submitted comment to the loopback listener that session runs. One record per Blackboard session,
- * in `blackboard.db`'s agents table.
+ * in `agents.json`.
  */
 
 /** The hosts a listener may run on. A binding that points anywhere else is refused. */
@@ -75,7 +75,7 @@ function queryTarget(
   }) as unknown as Safe<{ home: string; session: string }, ApiFailure>;
 }
 
-export const bindRoutes = (agents: AgentsRepo, sessions: SessionsStore) => {
+export const bindRoutes = (agents: AgentsStore, sessions: SessionsStore) => {
   const app = new Hono();
 
   /** POST {session, piSession, url} — bind a doc to a pi session's listener. Binding again replaces. */
@@ -93,7 +93,7 @@ export const bindRoutes = (agents: AgentsRepo, sessions: SessionsStore) => {
           return (yield Safe.err(failures.InvalidInput("piSession is required", "piSession", 400))) as never;
         const url = (yield loopbackOrigin((body.url ?? "").trim())) as string;
         const input: AgentInput = { session: session.id, path: session.path, piSession, url };
-        return { binding: (yield agents.bind(home, input)) as Awaited<ReturnType<AgentsRepo["bind"]>> };
+        return { binding: (yield agents.bind(home, input)) as unknown };
       }) as unknown as Safe<{ binding: unknown }, ApiFailure>,
     ),
   );

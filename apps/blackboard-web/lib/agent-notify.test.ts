@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { type AgentPayload, notifyAgent, payloadFor, postPayload } from "./agent-notify";
+import type { AgentRow } from "./agents-store";
 import type { Comment } from "./comments-store";
-import type { AgentRow } from "./db/repos/agents";
 
 /** A listener that records what it is posted, standing in for the pi extension. */
 function listener(handler?: (payload: AgentPayload) => Promise<Response> | Response) {
