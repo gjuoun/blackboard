@@ -11,8 +11,8 @@ const DEFAULT_URL = "http://127.0.0.1:38770";
 export const sessionUrl = (id: string) =>
   `${(process.env.BLACKBOARD_URL || DEFAULT_URL).replace(/\/+$/, "")}/s/${id}`;
 
-/** Offline is allowed only under Bun, and only when this home records no API. */
-const offlineOk = (home: string): boolean => process.versions.bun !== undefined && apiUrl(home) === null;
+/** Offline is allowed when this home records no API: the JSON stores run on any runtime. */
+const offlineOk = (home: string): boolean => apiUrl(home) === null;
 
 const cliError = (message: string): CliError => ({ CliError: { message, code: 1 } });
 
@@ -31,7 +31,7 @@ function route<A>(home: string, api: Safe<A, ApiFailure>, local: () => Safe<A, C
 
 /**
  * Register a markdown file as a session (again is fine) and give its URL. Through the API when this
- * home records one; under Bun with none, the registry is written directly.
+ * home records one; with none, the registry is written directly.
  */
 export function open(
   sessions: SessionsStore,

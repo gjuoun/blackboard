@@ -9,8 +9,8 @@ import { selectorFor } from "../selector";
 import type { Session, SessionsStore } from "../sessions";
 
 /**
- * The comment commands. Each writes through the API this home records; with no API recorded, a Bun
- * CLI runs the same store call in-process (the offline path). A Node CLI reports the missing API. The
+ * The comment commands. Each writes through the API this home records; with no API recorded, the
+ * CLI runs the same store call in-process (the offline path). The
  * API answers rendered `html` next to every comment, which the CLI strips so its output matches the
  * stored shape.
  */
@@ -31,8 +31,8 @@ const plain = (c: Stored): DocComment => {
   } as DocComment;
 };
 
-/** Offline is allowed only under Bun, and only when this home records no API. */
-const offlineOk = (home: string): boolean => process.versions.bun !== undefined && apiUrl(home) === null;
+/** Offline is allowed when this home records no API: the JSON stores run on any runtime. */
+const offlineOk = (home: string): boolean => apiUrl(home) === null;
 
 const cliError = (message: string, code: 1 | 2 = 1): CliError => ({ CliError: { message, code } });
 
