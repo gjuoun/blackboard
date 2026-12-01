@@ -19,6 +19,9 @@
 .doc-grid { grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 768px) {
   .doc-grid { grid-template-columns: var(--toc-w, 240px) minmax(0, 1fr) var(--cm-w, 340px); }
+  /* From md the doc page has no full-width bar: the left column carries its own head, so the bar's
+     height is zero and every sticky top / heading scroll margin that reads `--bar-h` follows. */
+  .doc-grid[data-doc-grid] { --bar-h: 0px; }
 }
 
 /* The inbox's column template: one column on a phone, list + preview from md, rail + list +

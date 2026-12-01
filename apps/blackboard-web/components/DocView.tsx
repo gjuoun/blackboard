@@ -2,7 +2,6 @@
 
 import { Button } from "@gjuoun/bb-ui/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@gjuoun/bb-ui/components/ui/sheet";
-import { cn } from "@gjuoun/bb-ui/lib/utils";
 import { MessageSquarePlus } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { QuoteSelector } from "@/lib/anchor";
@@ -12,6 +11,7 @@ import { CommentPanel } from "./CommentPanel";
 import { ComposerLine } from "./ComposerLine";
 import { DESKTOP, patchDoc, setChrome, useChrome, useIsDesktop } from "./chrome";
 import { DocBody } from "./DocBody";
+import { DocRail } from "./DocRail";
 import { PanelResizer } from "./PanelResizer";
 import { PassageComposer } from "./PassageComposer";
 import { useComments } from "./useComments";
@@ -190,7 +190,8 @@ export function DocView({ session, title, path, html, initialComments, header, t
   const cmW = resizing?.which === "cm" ? resizing.width : chrome.cmW;
   const vars: Record<string, string> = {};
   if (desktop) {
-    if (!(chrome.tocOpen && toc)) vars["--toc-w"] = "0px";
+    // Closed Contents leaves a 44px strip, not nothing: the brand and the reading tools live there.
+    if (!(chrome.tocOpen && toc)) vars["--toc-w"] = "44px";
     else if (resizing?.which === "toc") vars[`--toc-w`] = `${resizing.width}px`;
     if (!chrome.cmOpen) vars["--cm-w"] = "0px";
     else if (resizing?.which === "cm") vars[`--cm-w`] = `${resizing.width}px`;
@@ -198,31 +199,26 @@ export function DocView({ session, title, path, html, initialComments, header, t
   return (
     <VirtualDocProvider value={virt}>
       <div
+        data-doc-grid
         className="doc-grid grid min-h-[calc(100vh-var(--bar-h))] transition-[grid-template-columns] duration-200 [html[data-resizing]_&]:transition-none"
         style={vars as React.CSSProperties}
       >
         {desktop ? (
-          <aside
-            className={cn(
-              "hidden border-border relative overflow-x-clip border-r md:block",
-              chrome.tocOpen && toc ? "" : "invisible border-0",
-            )}
-            aria-hidden={!chrome.tocOpen}
-            data-testid="toc-panel"
+          <DocRail
+            doc={{ id: session, path, title, readable: true, hasToc: !!toc, open: openCount }}
+            collapsed={!(chrome.tocOpen && toc)}
+            toc={toc}
           >
-            {/* The rails share one rhythm: 20px of top padding, so the Contents heading and the first
-              comment sit on the same line under the bar. 12px of side padding is the rail scale. */}
-            <div className="sticky top-[var(--bar-h)] max-h-[calc(100vh-var(--bar-h))] overflow-y-auto px-3 pt-5 pb-3">
-              {toc}
-            </div>
-            <PanelResizer
-              which="toc"
-              width={tocW}
-              other={chrome.cmOpen ? cmW : 0}
-              onDraft={(w) => setResizing(w === null ? null : { which: "toc", width: w })}
-              onCommit={(w) => setChrome({ tocW: w })}
-            />
-          </aside>
+            {chrome.tocOpen && toc ? (
+              <PanelResizer
+                which="toc"
+                width={tocW}
+                other={chrome.cmOpen ? cmW : 0}
+                onDraft={(w) => setResizing(w === null ? null : { which: "toc", width: w })}
+                onCommit={(w) => setChrome({ tocW: w })}
+              />
+            ) : null}
+          </DocRail>
         ) : null}
         {/* The document column gets more air than the rails: 20px under the phone's safe area and 40px
           under the desktop bar, because it opens with the path chips and then the title. */}

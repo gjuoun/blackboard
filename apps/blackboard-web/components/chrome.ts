@@ -18,6 +18,9 @@ import {
  */
 /** `readable` is true when the file has a body the reader can scroll. */
 type DocInfo = { id: string; path: string; title: string; readable: boolean; hasToc: boolean; open: number };
+
+export type { DocInfo };
+
 type Chrome = StoredChrome & { sheet: "toc" | "cm" | null; doc: DocInfo | null };
 
 const DEFAULTS: Chrome = { ...DEFAULT_CHROME, sheet: null, doc: null };
