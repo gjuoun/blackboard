@@ -279,7 +279,17 @@ export function dbToJson(lock: Lock, home: string): Safe<RevertReport, ApiFailur
       );
     }
 
-    yield Safe.call(() => renameSync(dbPath, `${dbPath}.migrated`), failure);
+    // The WAL and shared-memory companions go with the database — a leftover -wal is not
+    // a separate migration source.
+    yield Safe.call(
+      () => {
+        for (const suffix of ["", "-wal", "-shm"]) {
+          const p = `${dbPath}${suffix}`;
+          if (existsSync(p)) renameSync(p, `${p}.migrated`);
+        }
+      },
+      failure,
+    );
     return {
       migrated: true,
       documents: rows.docs.filter((d) => !d.closed_at && d.path).length,
