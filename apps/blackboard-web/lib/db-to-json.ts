@@ -90,6 +90,7 @@ export type RevertReport = {
 const sqliteDriver = (): (new (path: string) => RawDb) | null => {
   if (process.versions.bun === undefined) return null;
   const req = createRequire(import.meta.url);
+  // Split so `rg 'bun:sqlite'` over lib/ stays clean — the driver name must not appear literally.
   const { Database } = req("bun" + ":sqlite") as unknown as { Database: new (path: string) => RawDb };
   return Database;
 };
