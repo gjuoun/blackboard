@@ -64,7 +64,9 @@ export function DocControls({ doc, variant, vertical = false, className }: Props
           {variant === "bar" ? (
             <span className="bg-border hidden h-5 w-px shrink-0 md:block" aria-hidden />
           ) : null}
-          {doc.hasToc ? (
+          {/* Desktop folds the rail from the head's collapse button, so the Contents toggle only
+              still earns a slot on the phone, where the sheet is the only way to reach the TOC. */}
+          {doc.hasToc && variant === "bar" ? (
             <Button
               variant="ghost"
               size="icon-sm"

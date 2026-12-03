@@ -33,7 +33,7 @@ describe("DocRail", () => {
     const html = render();
     expect(html).toContain('data-testid="rail-foot"');
     expect(html).toContain('data-testid="rail-tools"');
-    for (const id of ["toggle-toc", "toggle-comments", "bar-menu"]) {
+    for (const id of ["toggle-comments", "bar-menu"]) {
       expect(html.match(new RegExp(`data-testid="${id}"`, "g"))?.length).toBe(1);
     }
     expect(html).toContain('data-testid="open-reading-settings"');
@@ -51,7 +51,7 @@ describe("DocRail", () => {
     const html = render({ collapsed: true });
     expect(html).toContain('data-collapsed="true"');
     expect(html).not.toContain('data-testid="toc"');
-    expect(html).toContain('data-testid="toggle-toc"');
+    expect(html).toContain('data-testid="toggle-comments"');
     expect(html).toContain('aria-label="Expand sidebar"');
   });
 });
