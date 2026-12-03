@@ -1,6 +1,7 @@
 import { Pipe, Runtime, Safe } from "@gjuoun/safe-ts";
 import { Hono } from "hono";
 import { notifyAgent, payloadFor } from "../../lib/agent-notify";
+import type { AgentsStore } from "../../lib/agents-store";
 import type { QuoteSelector } from "../../lib/anchor";
 import {
   CommentPatchBody,
@@ -13,7 +14,6 @@ import {
 import { IMAGE_ID } from "../../lib/comment-images";
 import { type RenderedComment, renderComments } from "../../lib/comment-markdown";
 import type { Comment, CommentsStore } from "../../lib/comments-store";
-import type { AgentsRepo } from "../../lib/db/repos/agents";
 import {
   type ApiFailure,
   bodyRequired,
@@ -113,7 +113,7 @@ function pageOrigin(req: Request): string {
   return `http://${host}`;
 }
 
-export const commentsRoutes = (comments: CommentsStore, sessions: SessionsStore, agents: AgentsRepo) => {
+export const commentsRoutes = (comments: CommentsStore, sessions: SessionsStore, agents: AgentsStore) => {
   const app = new Hono();
 
   /** Tell the pi session bound to this doc that a comment was just submitted; fire-and-forget. */
@@ -131,7 +131,7 @@ export const commentsRoutes = (comments: CommentsStore, sessions: SessionsStore,
     void Runtime.run(
       Safe.pipe(
         agents.get(at.home, at.session.id),
-        Pipe.catchTag("DbFailure", () => Safe.ok(null)),
+        Pipe.catchTag("IoFailure", () => Safe.ok(null)),
       ) as unknown as Safe<unknown, never>,
     ).then((exit) => {
       notifyAgent(
@@ -211,6 +211,7 @@ export const commentsRoutes = (comments: CommentsStore, sessions: SessionsStore,
           body: b,
           home,
           doc,
+          session,
         } = (yield patchTarget(sessions, c.req.raw)) as {
           body: Record<string, unknown>;
         } & Target;
@@ -228,17 +229,21 @@ export const commentsRoutes = (comments: CommentsStore, sessions: SessionsStore,
             )) as never;
           return {
             comment: one(
-              (yield storeCall(comments.reply(home, id, doc, { body, author: who, joinReplyId }))) as Comment,
+              (yield storeCall(
+                comments.reply(home, session.id, id, doc, { body, author: who, joinReplyId }),
+              )) as Comment,
             ),
           };
         }
         if (b.action === "edit") {
           const body = text(b.body, MAX_BODY);
           if (!body) return (yield Safe.err(bodyRequired())) as never;
-          return { comment: one((yield storeCall(comments.edit(home, id, doc, body))) as Comment) };
+          return {
+            comment: one((yield storeCall(comments.edit(home, session.id, id, doc, body))) as Comment),
+          };
         }
         if (b.action === "delete") {
-          yield storeCall(comments.remove(home, id, doc));
+          yield storeCall(comments.remove(home, session.id, id, doc));
           return { deleted: id };
         }
         if (b.action === "edit-reply" || b.action === "delete-reply") {
@@ -247,18 +252,24 @@ export const commentsRoutes = (comments: CommentsStore, sessions: SessionsStore,
             return (yield Safe.err(failures.InvalidInput("replyId is required", "replyId", 400))) as never;
           if (b.action === "delete-reply")
             return {
-              comment: one((yield storeCall(comments.deleteReply(home, id, replyId, doc))) as Comment),
+              comment: one(
+                (yield storeCall(comments.deleteReply(home, session.id, id, replyId, doc))) as Comment,
+              ),
             };
           const body = text(b.body, MAX_BODY);
           if (!body) return (yield Safe.err(bodyRequired())) as never;
           return {
-            comment: one((yield storeCall(comments.editReply(home, id, replyId, doc, body))) as Comment),
+            comment: one(
+              (yield storeCall(comments.editReply(home, session.id, id, replyId, doc, body))) as Comment,
+            ),
           };
         }
         if (b.action === "resolve" || b.action === "reopen") {
           const status = b.action === "resolve" ? "resolved" : "open";
           return {
-            comment: one((yield storeCall(comments.setStatus(home, id, doc, status, who))) as Comment),
+            comment: one(
+              (yield storeCall(comments.setStatus(home, session.id, id, doc, status, who))) as Comment,
+            ),
           };
         }
         return (yield Safe.err(failures.InvalidInput("unknown action", "action", 400))) as never;

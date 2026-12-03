@@ -7,7 +7,6 @@ const quote = { exact: "The cache is warm.", prefix: "Later text. ", suffix: " E
 const services = bootstrap();
 
 const program = Safe.try(function* () {
-  yield services.documents.upsert(home, { id: sessionId, path: doc });
   const written = [];
   for (let i = 0; i < Number(count); i++) {
     written.push(

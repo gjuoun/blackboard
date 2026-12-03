@@ -1,5 +1,5 @@
+import type { AgentRow } from "./agents-store";
 import type { Comment } from "./comments-store";
-import type { AgentRow } from "./db/repos/agents";
 
 /**
  * What a bound pi session receives when a comment is submitted. Small on purpose: the session reads

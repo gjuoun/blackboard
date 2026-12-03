@@ -9,9 +9,9 @@ blackboard serve start          # one process on 38770 — UI + API on the same 
 ```
 
 Sessions live in `~/.blackboard`; your documents stay wherever they are on disk. The `blackboard`
-CLI is what an agent drives — `blackboard sessions`, `comments`, `reply`, `blocks`, `patch`.
+CLI is what an agent drives — `blackboard sessions`, `comments`, `reply`.
 
-For local dev (`bun run dev`) the Vite server can't load `bun:sqlite` — the API runs as a
+For local dev (`bun run dev`) the Hono app mounts in-process; it can also run as a
 second process: `bun api/server.ts &` with `BLACKBOARD_API_URL=http://127.0.0.1:38771`.
 
 This package is the app and the CLI; the theme it renders with is `@gjuoun/bb-ui`, which ships

@@ -1,10 +1,10 @@
 import { existsSync, lstatSync, realpathSync, statSync } from "node:fs";
-import { basename, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { expandHome } from "./home";
 
 /**
  * The session model and the file rules a session must pass, with no database and no Effect in
- * them. The UI imports this module, so it must not reach `blackboard.db`; the store lives in
+ * them. The UI imports this module, so it must not reach the registry; the store lives in
  * `sessions.ts`.
  */
 export type Session = { id: string; path: string; createdAt: string; openedAt: string };
@@ -57,6 +57,17 @@ export function docKey(s: Session): string {
 export function servablePath(s: Session): string | null {
   const checked = checkDoc(s.path, process.cwd());
   return checked.ok && checked.path === s.path ? s.path : null;
+}
+
+// A session id is the sha1-derived hex the registry produces; a wider pattern admits past shapes.
+const ID = /^[A-Za-z0-9-]{1,40}$/;
+
+/**
+ * Where a session's comment file lives: <home>/sessions/<id>/comments.json.
+ */
+export function sessionCommentsPath(home: string, id: string): string {
+  if (!ID.test(id)) throw new SessionError(`bad session id "${id}"`);
+  return join(home, "sessions", id, "comments.json");
 }
 
 /** "/Users/me/notes/a.md" -> "~/notes/a.md". */

@@ -84,16 +84,10 @@ describe("layer direction", () => {
 
 describe("file size", () => {
   test("no file over 300 lines except the recorded debt, and the debt may not grow", () => {
-    const over = ALL.filter((s) => s.lines > 300 && s.path !== "lib/db/migrations/bundled.ts")
+    const over = ALL.filter((s) => s.lines > 300)
       .map((s) => s.path)
       .sort();
     expect(over).toEqual([...RATCHET_OVERSIZED].sort());
-  });
-
-  test("the generated migrations bundle says it is generated", () => {
-    const bundle = ALL.find((s) => s.path === "lib/db/migrations/bundled.ts");
-    expect(bundle?.text.startsWith("//")).toBe(true);
-    expect(bundle?.text).toContain("Regenerate with");
   });
 });
 

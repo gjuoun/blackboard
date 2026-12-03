@@ -1,12 +1,6 @@
+import { AgentsStore } from "./agents-store";
 import { ChangeBus } from "./change-bus";
 import { CommentsStore } from "./comments-store";
-import { Db } from "./db/client";
-import { Migrations } from "./db/migrate";
-import { AgentsRepo } from "./db/repos/agents";
-import { CommentsRepo } from "./db/repos/comments";
-import { ContentBlocksRepo } from "./db/repos/content-blocks";
-import { DocumentsRepo } from "./db/repos/documents";
-import { ReadingStateRepo } from "./db/repos/reading-state";
 import { Lock } from "./lock";
 import { ReadingStateStore } from "./reading-state";
 import { SessionsStore } from "./sessions";
@@ -24,30 +18,17 @@ export function bootstrap() {
   const lock = new Lock();
   const bus = new ChangeBus();
 
-  const db = new Db();
-  const agents = new AgentsRepo(db);
-  const documents = new DocumentsRepo(db);
-  const commentsRepo = new CommentsRepo(db);
-  const contentBlocks = new ContentBlocksRepo(db);
-  const readingRepo = new ReadingStateRepo(db);
-
-  const comments = new CommentsStore(commentsRepo, contentBlocks, bus);
-  const sessions = new SessionsStore(db, documents, comments);
-  const reading = new ReadingStateStore(readingRepo);
-  const migrations = new Migrations(db, lock);
+  const comments = new CommentsStore(lock, bus);
+  const sessions = new SessionsStore(lock, comments);
+  const reading = new ReadingStateStore(lock);
+  const agents = new AgentsStore(lock);
 
   return {
     lock,
     bus,
-    db,
-    agents,
-    documents,
-    commentsRepo,
-    contentBlocks,
-    readingRepo,
     comments,
     sessions,
     reading,
-    migrations,
+    agents,
   };
 }

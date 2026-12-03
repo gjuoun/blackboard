@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Safe } from "@gjuoun/safe-ts";
 import { run, services } from "../test/app";
-import { DocumentsRepo } from "./db/repos/documents";
 import { markRead, markUnread, type ReadingEntry } from "./reading-model";
 import { type ReadingFile, ReadingStateStore } from "./reading-state";
 
@@ -16,17 +15,8 @@ const entry = (status: ReadingEntry["status"], progress: number): ReadingEntry =
   sourceMtime: 100,
 });
 
-/** A temp home with the documents the foreign key points at. */
-const fresh = async (...ids: string[]) => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "bb-reading-")));
-  await run(
-    Safe.try(function* () {
-      const docs = services.documents;
-      for (const id of ids) yield docs.upsert(home, { id, path: join(home, `${id}.md`) });
-    }),
-  );
-  return home;
-};
+/** A temp home; the state file is created on first write. */
+const fresh = (..._ids: string[]) => realpathSync(mkdtempSync(join(tmpdir(), "bb-reading-")));
 
 const read = (home: string): Promise<ReadingFile> =>
   run(
@@ -45,11 +35,11 @@ const set = (home: string, id: string, e: ReadingEntry): Promise<void> =>
 
 describe("reading state", () => {
   test("a home without rows reads as empty", async () => {
-    expect(await read(await fresh())).toEqual({ version: 1, docs: {} });
+    expect(await read(fresh())).toEqual({ version: 1, docs: {} });
   });
 
   test("round-trips entries through the store", async () => {
-    const home = await fresh("a", "b", "c");
+    const home = fresh("a", "b", "c");
     await set(home, "a", entry("unread", 0));
     await set(home, "b", { status: "read", progress: 0.42, readAt: at, sourceMtime: 200 });
     await set(home, "c", markRead(at, 300, 0.87));
@@ -60,7 +50,7 @@ describe("reading state", () => {
   });
 
   test("one write leaves the other documents alone", async () => {
-    const home = await fresh("a", "b");
+    const home = fresh("a", "b");
     await set(home, "a", markRead(at, 1));
     await set(home, "b", markRead(at, 1));
     await set(home, "b", markUnread(at, 1));
@@ -69,8 +59,9 @@ describe("reading state", () => {
     expect(back.docs.b).toEqual({ status: "unread", progress: 0, readAt: at, sourceMtime: 1 });
   });
 
-  test("a row for an unknown document is refused by the foreign key", async () => {
-    const home = await fresh();
-    await expect(set(home, "ghost", entry("read", 1))).rejects.toThrow();
+  test("an entry for an unregistered document is kept — close keeps a doc's records", async () => {
+    const home = fresh();
+    await set(home, "ghost", entry("read", 1));
+    expect((await read(home)).docs.ghost).toEqual(entry("read", 1));
   });
 });

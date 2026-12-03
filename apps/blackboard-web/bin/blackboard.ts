@@ -5,17 +5,16 @@
  */
 
 import { spawn } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { Pipe, Runtime, Safe } from "@gjuoun/safe-ts";
 import { bootstrap } from "../lib/bootstrap";
 import { type CliError, formatComments, formatSessions } from "../lib/cli";
-import { CommentArgs, decodeArgs, MigrateArgs } from "../lib/cli/args";
-import * as blocksCli from "../lib/cli/blocks";
+import { CommentArgs, decodeArgs } from "../lib/cli/args";
 import * as commentsCli from "../lib/cli/comments";
-import * as dbCli from "../lib/cli/db";
 import * as sessionsCli from "../lib/cli/sessions";
+import { dbToJson } from "../lib/db-to-json";
 import { errorMessage } from "../lib/errors";
 import { getHome } from "../lib/home";
 import * as server from "../lib/server-ctl";
@@ -35,9 +34,6 @@ Usage:
   blackboard reopen   <session> <comment-id>
   blackboard comment  <session> --quote <passage> [--occurrence <n>] <note>
   blackboard comment  <session> --general <note>
-  blackboard blocks   <session>                      list a document's content blocks
-  blackboard patch    <session> --id <block> --new <text> [--old <old>]   splice one block's text
-  blackboard db       migrate [--dry-run] | stats | reindex [--force]   move the JSON stores into blackboard.db / show its contents / index the documents
 
 <session> is a session id or a path to the registered file.
 <id> is a comment id; reply also takes a reply id (the reply joins that comment's thread).
@@ -51,12 +47,14 @@ Options:
   --old <text>     patch: the text it must still contain (refuses a stale edit)
   --title <t>      open: the document title
   --no-browser     open: do not launch the browser (or set BLACKBOARD_NO_BROWSER=1)
-  --dry-run        db migrate: count what would move, touch nothing
   --no-server      open: do not start the web app (or set BLACKBOARD_NO_SERVER=1)
   --port <n>       serve start / restart: port to listen on (default: from $BLACKBOARD_URL, else 38770)
                  (the API shares it — there is no second port)
   --foreground     serve start: run in this terminal until Ctrl-C
   --version        print the version
+
+A leftover ~/.blackboard/blackboard.db from the sqlite era is folded back into the JSON
+stores the first time a command runs under Bun, then renamed blackboard.db.migrated.
 
 Exit codes: 0 ok, 1 command failed, 2 bad usage, 3 serve status: not running.`;
 
@@ -65,24 +63,22 @@ const services = bootstrap();
 
 const cliError = (message: string, code: 1 | 2 = 1): CliError => ({ CliError: { message, code } });
 
-/** True when any JSON-era store still sits in `home` as a real file (not .migrated). */
-const jsonSourcesLeft = (home: string): boolean => {
-  const flat = ["sessions.json", "reading-state.json", "agents.json"].some((f) => existsSync(join(home, f)));
-  const comments = () => {
-    const dir = join(home, "sessions");
-    if (!existsSync(dir)) return false;
-    return readdirSync(dir).some((d) => existsSync(join(dir, d, "comments.json")));
-  };
-  return flat || comments();
-};
-
-/** Run the JSON → SQLite migration when sources remain; a no-op otherwise. */
-const migrateIfSources = (home: string): Safe<void, CliError> => {
-  if (!jsonSourcesLeft(home)) return Safe.ok(undefined);
-  return Safe.try(function* () {
-    yield dbCli.migrateCmd(services.migrations, home, false);
-  }) as unknown as Safe<void, CliError>;
-};
+/**
+ * Fold a leftover blackboard.db back into the JSON stores, once, idempotently. The file's
+ * existence is the whole gate — a Node CLI skips it (no sqlite driver there) and every JSON
+ * store command runs the check for free. Failure is a warning: the command still runs on the
+ * JSON stores as they stand.
+ */
+const migrateDbIfPresent = (home: string): Safe<void, never> =>
+  Safe.try(function* () {
+    if (!existsSync(join(home, "blackboard.db"))) return;
+    yield dbToJson(services.lock, home).pipe(
+      Pipe.catchTag("IoFailure", (error: { message: string }) => {
+        console.error(`blackboard: ${error.message}`);
+        return Safe.ok(undefined);
+      }),
+    );
+  }) as unknown as Safe<void, never>;
 
 /** Best effort: a missing opener or no display must not fail the command. */
 const launch = (url: string): Safe<void, never> =>
@@ -139,16 +135,11 @@ const OPTIONS = {
   round: { type: "string" },
   occurrence: { type: "string" },
   "no-browser": { type: "boolean" },
-  "dry-run": { type: "boolean" },
-  force: { type: "boolean" },
   "no-server": { type: "boolean" },
   port: { type: "string" },
   foreground: { type: "boolean" },
   version: { type: "boolean", short: "v" },
   help: { type: "boolean", short: "h" },
-  id: { type: "string" },
-  old: { type: "string" },
-  new: { type: "string" },
 } as const;
 
 /** One program per invocation: the binary folds it once, at the bottom of this file. */
@@ -170,6 +161,7 @@ function main(argv: string[]): Safe<number, CliError> {
       return cmd || o.help ? 0 : 2;
     }
     const home = getHome(o.home);
+    yield migrateDbIfPresent(home);
     const author = (o.author ?? process.env.BLACKBOARD_AUTHOR ?? "agent").trim() || "agent";
     const need = (n: number, usage: string): Safe<void, CliError> =>
       args.length < n ? Safe.err(cliError(`usage: blackboard ${usage}`, 2)) : Safe.ok(undefined);
@@ -192,9 +184,6 @@ function main(argv: string[]): Safe<number, CliError> {
         if (sub === "start") {
           if (o.foreground)
             return (yield serverCall(() => server.runForeground(home, { port: o.port }))) as number;
-          // Move any pre-SQLite JSON stores into blackboard.db before the API answers — once,
-          // idempotently. The cheap "any sources left" check keeps a Node CLI off the bun:sqlite path.
-          yield migrateIfSources(home);
           const r = (yield serverCall(() => server.start(home, { port: o.port }))) as server.ServerStatus & {
             started: boolean;
           };
@@ -210,7 +199,6 @@ function main(argv: string[]): Safe<number, CliError> {
           return 0;
         }
         if (sub === "restart") {
-          yield migrateIfSources(home);
           const r = (yield serverCall(() => server.restart(home, { port: o.port }))) as server.ServerStatus;
           print(r, `restarted — ${server.formatStatus(r)}`);
           return 0;
@@ -284,75 +272,6 @@ function main(argv: string[]): Safe<number, CliError> {
           author,
         )) as { id: string; doc: string };
         print(c, `${cmd === "resolve" ? "resolved" : "reopened"} ${c.id} on ${c.doc}`);
-        return 0;
-      }
-      case "db": {
-        const sub = args[0];
-        if (sub === "migrate") {
-          const opts = (yield decodeArgs(MigrateArgs, { dry: o["dry-run"] })) as { dry?: boolean };
-          const r = (yield dbCli.migrateCmd(services.migrations, home, opts.dry ?? false)) as Parameters<
-            typeof dbCli.formatReport
-          >[0];
-          print(r, dbCli.formatReport(r));
-          return 0;
-        }
-        if (sub === "stats") {
-          const s = (yield dbCli.statsCmd(services.migrations, home)) as Parameters<
-            typeof dbCli.formatStats
-          >[0];
-          print(s, dbCli.formatStats(s));
-          return 0;
-        }
-        if (sub === "reindex") {
-          const r = (yield dbCli.reindexCmd(services.db, home, o.force === true)) as Parameters<
-            typeof dbCli.formatIndex
-          >[0];
-          print(r, dbCli.formatIndex(r));
-          return 0;
-        }
-        return (yield Safe.err(dbCli.dbUsage())) as never;
-      }
-      case "blocks": {
-        yield need(1, "blocks <session>");
-        const list = (yield blocksCli.blocks(
-          services.contentBlocks,
-          services.sessions,
-          home,
-          args[0],
-        )) as blocksCli.BlockLine[];
-        print(
-          list,
-          list.length === 0
-            ? "no blocks"
-            : list
-                .map(
-                  (b) =>
-                    `${b.id}  #${b.n}  ${b.kind}  rev${b.rev}  ${b.text.replace(/\s+/g, " ").slice(0, 80)}`,
-                )
-                .join("\n"),
-        );
-        return 0;
-      }
-      case "patch": {
-        yield need(1, "patch <session> --id <block> --new <text> [--old <old>]");
-        const id = o.id;
-        const next = o.new;
-        if (!id) return (yield Safe.err(cliError("patch needs --id <block>", 2))) as never;
-        if (!next) return (yield Safe.err(cliError("patch needs --new <text>", 2))) as never;
-        const r = (yield blocksCli.patch(
-          services.db,
-          services.contentBlocks,
-          services.sessions,
-          home,
-          args[0],
-          {
-            id,
-            old: o.old,
-            next,
-            author,
-          },
-        )) as { blockId: string; rev: number };
-        print(r, `block ${r.blockId} → rev${r.rev}`);
         return 0;
       }
       case "comment": {

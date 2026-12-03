@@ -3,10 +3,9 @@ import { existsSync, readFileSync } from "node:fs";
 import type { QuoteSelector } from "./anchor";
 
 /**
- * The comment model and its reducers, shared by the JSON-era file format and the SQLite rows
- * that replaced it. `CommentFile` stays the wire shape — the API answers `docs`-keyed maps, so a
- * store switch does not change the thread structure a client sees. `readComments` keeps parsing
- * the on-disk format for the migration source readers.
+ * The comment model and the comment-file format: `CommentFile` is the on-disk shape and the wire
+ * shape — the API answers `docs`-keyed maps straight from it. A file that does not parse is an
+ * error, never silently replaced.
  */
 export type Reply = { id: string; body: string; author: string; createdAt: string; editedAt?: string };
 type CommentStatus = "open" | "resolved";
@@ -27,18 +26,6 @@ export type Comment = {
   resolvedBy?: string;
   reopenedAt?: string;
   reopenedBy?: string;
-  /** The paragraph block this quote landed on (id + rev at write time), and what that block
-   *  looks like now. `modified` / `deleted` keep `before` — the text the comment was made
-   *  against — so a rewrite never strands the thread on an invisible anchor. `modified` also
-   *  carries `after`, the block's present text. Absent for general comments and for quotes
-   *  nothing holds. */
-  block?: {
-    id: string;
-    rev: number;
-    state: "current" | "modified" | "deleted";
-    before?: string;
-    after?: string;
-  };
   replies: Reply[];
 };
 export type CommentFile = { version: 1; docs: Record<string, Comment[]> };

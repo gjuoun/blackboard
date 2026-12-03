@@ -34,7 +34,6 @@ const JUNK = [
   "bin",
   "dist",
   "bun.lock",
-  "drizzle.config.ts",
   "bunfig.toml",
   "tsconfig.json",
   "README.md",

@@ -1,14 +1,15 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Safe } from "@gjuoun/safe-ts";
-import type { ReadingStateRepo, ReadingStateRow } from "./db/repos/reading-state";
-import type { DbFailure } from "./errors";
+import { type ApiFailure, failures, type IoFailure, type LockTimeout } from "./errors";
+import { gated, writeAtomic } from "./json-file";
+import type { Lock } from "./lock";
 import { clampProgress, isReadingStatus, type ReadingEntry } from "./reading-model";
 
 /**
- * Reading state lived in `~/.blackboard/reading-state.json`; since the data-layer round it is the
- * `reading_state` table, one row per document id. The JSON file is only migration input. The
- * `ReadingFile`/`ReadingEntry` shapes stay — `effectiveEntry` and the workspace model consume them
- * unchanged.
+ * Reading state lives in `<home>/reading-state.json`, one entry per document id, read and
+ * written whole under `<file>.lock`. The `ReadingFile`/`ReadingEntry` shapes are the wire
+ * format — `effectiveEntry` and the workspace model consume them unchanged.
  */
 export type ReadingFile = { version: 1; docs: Record<string, ReadingEntry> };
 
@@ -30,7 +31,7 @@ function entryOf(v: unknown): ReadingEntry | null {
   };
 }
 
-/** The state file as a value — migration source; a missing file is empty, one that does not parse is an error. */
+/** The state file as a value — a missing file is empty, one that does not parse is an error. */
 export function readReadingState(p: string): ReadingFile {
   if (!existsSync(p)) return { version: 1, docs: {} };
   const data = JSON.parse(readFileSync(p, "utf8"));
@@ -44,42 +45,42 @@ export function readReadingState(p: string): ReadingFile {
   return { version: 1, docs };
 }
 
-const toRow = (documentId: string, e: ReadingEntry): ReadingStateRow => ({
-  documentId,
-  status: e.status,
-  progress: e.progress,
-  readAt: e.readAt,
-  sourceMtime: e.sourceMtime,
-});
+const failure = (error: unknown): IoFailure =>
+  failures.IoFailure(error instanceof Error ? error.message : String(error), 500);
 
-const toEntry = (r: ReadingStateRow): ReadingEntry => ({
-  // A row written before the third state retired says "reading"; it reads as read.
-  status: ((r.status as string) === "reading" ? "read" : r.status) as ReadingEntry["status"],
-  progress: r.progress,
-  readAt: r.readAt,
-  sourceMtime: r.sourceMtime,
-});
+const fileFor = (home: string): string => join(home, "reading-state.json");
 
-/** The reading state store, backed by the reading_state table. */
+/** The reading state store: reading-state.json under its lock. */
 export class ReadingStateStore {
-  constructor(private readonly repo: ReadingStateRepo) {}
+  constructor(private readonly lock: Lock) {}
 
   /** Every stored entry as a ReadingFile-shaped map. */
-  read(home: string): Safe<ReadingFile, DbFailure> {
-    const repo = this.repo;
-    return Safe.try(function* () {
-      const rows = (yield repo.list(home)) as ReadingStateRow[];
-      const docs: Record<string, ReadingEntry> = {};
-      for (const r of rows) docs[r.documentId] = toEntry(r);
-      return { version: 1 as const, docs };
-    });
+  read(home: string): Safe<ReadingFile, ApiFailure> {
+    return Safe.call(() => readReadingState(fileFor(home)), failure) as unknown as Safe<
+      ReadingFile,
+      ApiFailure
+    >;
   }
 
-  /** Upsert one document's entry. */
-  set(home: string, documentId: string, entry: ReadingEntry): Safe<void, DbFailure> {
-    const repo = this.repo;
+  /** Upsert one document's entry under the file lock. */
+  set(home: string, documentId: string, entry: ReadingEntry): Safe<void, ApiFailure | LockTimeout> {
+    const lock = this.lock;
     return Safe.try(function* () {
-      yield repo.set(home, toRow(documentId, entry));
-    });
+      yield Safe.call(() => mkdirSync(home, { recursive: true }), failure);
+      yield gated(fileFor(home), () =>
+        lock.withLock(
+          fileFor(home),
+          () =>
+            Safe.try(function* () {
+              const current = (yield Safe.call(
+                () => readReadingState(fileFor(home)),
+                failure,
+              )) as ReadingFile;
+              current.docs[documentId] = entry;
+              yield Safe.call(() => writeAtomic(fileFor(home), current), failure);
+            }) as unknown as Safe<void, ApiFailure>,
+        ),
+      );
+    }) as unknown as Safe<void, ApiFailure | LockTimeout>;
   }
 }

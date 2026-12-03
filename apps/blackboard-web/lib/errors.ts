@@ -33,8 +33,6 @@ export const failures = Errors.define({
   IoFailure: (message: string, status: WireStatus = 500) => ({ status, message }),
   /** A git command the diff or the pr pin depends on failed. */
   GitFailure: (message: string, status: WireStatus = 500) => ({ status, message }),
-  /** The SQLite data layer failed: a bad open, a rejected write, an unsupported runtime. */
-  DbFailure: (message: string, status: WireStatus = 500) => ({ status, message }),
   /** An upload that is not a png, jpeg, gif or webp, or is too big. */
   ImageRejected: (message: string, status: WireStatus = 400) => ({ status, message }),
 });
@@ -47,7 +45,6 @@ export type InvalidInput = FailureOf<typeof failures, "InvalidInput">;
 export type LockTimeout = FailureOf<typeof failures, "LockTimeout">;
 export type IoFailure = FailureOf<typeof failures, "IoFailure">;
 export type GitFailure = FailureOf<typeof failures, "GitFailure">;
-export type DbFailure = FailureOf<typeof failures, "DbFailure">;
 export type ImageRejected = FailureOf<typeof failures, "ImageRejected">;
 
 /** Everything a request program can fail with. */

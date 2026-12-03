@@ -62,7 +62,7 @@ function appRoot(from: string = import.meta.url): string {
   return dirname(dirname(fileURLToPath(from)));
 }
 
-/** Command that runs the built app: Bun only — the API mounts in-process and owns bun:sqlite. */
+/** Command that runs the built app: a Bun on PATH is preferred, the running runtime otherwise. */
 export function runtimeFor(opts: { execPath: string; pathDirs: string[]; exists: (p: string) => boolean }): {
   cmd: string;
   args: string[];
