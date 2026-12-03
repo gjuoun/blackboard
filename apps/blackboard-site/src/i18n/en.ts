@@ -34,7 +34,7 @@ export const en: Dict = {
       src: "/assets/inbox.png",
       alt: "Blackboard inbox: a flat list of markdown documents, newest update first, unread ones marked with a solid dot — the mail model, not a dashboard",
       width: 1440,
-      height: 540,
+      height: 700,
       caption: "One flat stream of documents, newest first, unread bold with a dot — the mail model. Click a row to read; the doc opens in a reader built for attention.",
       loading: "lazy",
     },
@@ -100,8 +100,7 @@ export const en: Dict = {
       { command: 'reply    <session> <comment-id> "text"' },
       { command: "resolve  <session> <comment-id>               ", comment: "or: reopen" },
       { command: 'comment  <session> --quote "passage" "note"' },
-      { command: "blocks   <session>                            ", comment: "the document's content blocks" },
-      { command: 'patch    <session> --id <block> --new "text"    ', comment: "splice one block's text" },
+      { command: "wait     <session> [--timeout 30m]            ", comment: "block until the human comments" },
     ],
     note: {
       before: "The CLI edits files under ",

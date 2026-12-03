@@ -34,7 +34,7 @@ export const zh: Dict = {
       src: "/assets/inbox-zh.png",
       alt: "Blackboard 收件箱：按更新时间排列的文档列表，未读的用实心圆点标出——邮件模型，不是仪表盘",
       width: 1440,
-      height: 540,
+      height: 700,
       caption: "一排文档，最新在前，未读加粗带点——邮件模型。点开一行阅读；正文在专注的阅读器里展开。",
       loading: "lazy",
     },
@@ -100,8 +100,7 @@ export const zh: Dict = {
       { command: 'reply    <session> <comment-id> "text"' },
       { command: "resolve  <session> <comment-id>               ", comment: "或者：reopen" },
       { command: 'comment  <session> --quote "passage" "note"' },
-      { command: "blocks   <session>                            ", comment: "文档的内容块" },
-      { command: 'patch    <session> --id <block> --new "text"    ', comment: "改写一个块" },
+      { command: "wait     <session> [--timeout 30m]            ", comment: "阻塞等人来评论" },
     ],
     note: {
       before: "CLI 直接读写 ",
