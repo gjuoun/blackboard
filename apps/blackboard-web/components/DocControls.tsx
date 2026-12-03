@@ -107,7 +107,7 @@ export function DocControls({ doc, variant, vertical = false, className }: Props
           {doc.open > 0 ? (
             variant === "rail" ? (
               // The rail's button is a fixed square: the count rides its corner instead of widening it,
-              // which would shove the icon off centre on the 44px strip.
+              // which would shove the icon off centre on the 40px strip.
               <span className="bg-primary-soft text-primary absolute -top-1 -right-1 rounded-full px-1 text-[10px] leading-[15px] font-semibold">
                 {doc.open}
               </span>
