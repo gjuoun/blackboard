@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@gjuoun/bb-ui/lib/utils";
-import { ArrowLeft } from "lucide-react";
+import { House } from "lucide-react";
 import type { ReactNode } from "react";
 import type { DocInfo } from "./chrome";
 import { DocControls } from "./DocControls";
@@ -52,13 +52,10 @@ export function DocRail({ doc, collapsed, toc, children }: Props) {
           href="/inbox"
           data-testid="back-to-inbox"
           aria-label="Back to inbox"
-          className={cn(
-            "text-muted-foreground hover:text-foreground inline-flex items-center gap-1 rounded-md text-sm",
-            collapsed ? "size-8 justify-center" : "h-9 px-2",
-          )}
+          title="Back to inbox"
+          className="text-muted-foreground hover:text-foreground inline-flex size-8 items-center justify-center rounded-md"
         >
-          <ArrowLeft className="size-4" aria-hidden />
-          {!collapsed ? "Inbox" : null}
+          <House className="size-4" aria-hidden />
         </Link>
       </div>
 
