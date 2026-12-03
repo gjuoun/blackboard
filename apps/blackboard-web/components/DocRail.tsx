@@ -1,9 +1,11 @@
 "use client";
 
+import { Button } from "@gjuoun/bb-ui/components/ui/button";
 import { cn } from "@gjuoun/bb-ui/lib/utils";
-import { House } from "lucide-react";
+import { House, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import type { ReactNode } from "react";
 import type { DocInfo } from "./chrome";
+import { togglePanel } from "./chrome";
 import { DocControls } from "./DocControls";
 import { useNav } from "./nav";
 
@@ -53,10 +55,25 @@ export function DocRail({ doc, collapsed, toc, children }: Props) {
           data-testid="back-to-inbox"
           aria-label="Back to inbox"
           title="Back to inbox"
-          className="text-muted-foreground hover:text-foreground ml-auto inline-flex size-8 items-center justify-center rounded-md"
+          className={cn(
+            "text-muted-foreground hover:text-foreground inline-flex size-8 items-center justify-center rounded-md",
+            !collapsed && "ml-auto",
+          )}
         >
           <House className="size-4" aria-hidden />
         </Link>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          data-testid="rail-collapse"
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-pressed={collapsed}
+          onClick={() => togglePanel("toc", true)}
+          className="shrink-0"
+        >
+          {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+        </Button>
       </div>
 
       {collapsed ? (
