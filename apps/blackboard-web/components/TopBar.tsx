@@ -2,7 +2,7 @@
 
 import { Button } from "@gjuoun/bb-ui/components/ui/button";
 import { cn } from "@gjuoun/bb-ui/lib/utils";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, House } from "lucide-react";
 import { useEffect, useState } from "react";
 import { sessionIdOf } from "@/lib/session-id";
 import { useChrome, useIsDesktop } from "./chrome";
@@ -51,14 +51,15 @@ export function TopBar() {
       </Link>
 
       {/* The inbox merges its workspace controls into this bar on desktop; other pages get a
-          back link — a mail client has no tabs: open a row, read, go back. */}
+          back link — a mail client has no tabs: open a row, read, go back. On a phone the back
+          affordance leaves the top edge entirely: it is the home icon in the bottom bar. */}
       {onInbox ? (
         <WorkspaceBarControls />
       ) : (
         <Link
           href="/inbox"
           data-testid="back-to-inbox"
-          className="text-muted-foreground hover:text-foreground inline-flex h-9 items-center gap-1 px-2 text-sm"
+          className="text-muted-foreground hover:text-foreground hidden h-9 items-center gap-1 px-2 text-sm md:inline-flex"
         >
           ← Inbox
         </Link>
@@ -81,6 +82,18 @@ export function TopBar() {
           data-expanded={expanded}
           className="md:contents max-md:flex max-md:flex-1 max-md:items-center max-md:justify-around max-md:gap-1 max-md:data-[expanded=false]:hidden"
         >
+          {/* Phone only: the back-to-inbox affordance lives down here, not at the top edge. */}
+          {!onInbox ? (
+            <Link
+              href="/inbox"
+              data-testid="bar-home"
+              aria-label="Back to inbox"
+              title="Back to inbox"
+              className="text-muted-foreground hover:text-foreground inline-flex h-8 w-8 items-center justify-center rounded-md md:hidden"
+            >
+              <House className="size-4" />
+            </Link>
+          ) : null}
           <DocControls doc={doc} variant="bar" />
         </div>
         <Button
