@@ -80,9 +80,10 @@ export function TopBar() {
         <div
           data-testid="bar-tools"
           data-expanded={expanded}
-          className="md:contents max-md:flex max-md:flex-1 max-md:items-center max-md:justify-around max-md:gap-1 max-md:data-[expanded=false]:hidden"
+          className="md:contents max-md:flex max-md:flex-1 max-md:items-center max-md:justify-center max-md:gap-1 max-md:data-[expanded=false]:hidden"
         >
-          {/* Phone only: the back-to-inbox affordance lives down here, not at the top edge. */}
+          {/* Phone only: the back-to-inbox affordance lives down here, not at the top edge —
+              and it sits inside the same cluster as the reader's controls, not a cell of its own. */}
           {!onInbox ? (
             <Link
               href="/inbox"

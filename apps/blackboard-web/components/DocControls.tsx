@@ -57,7 +57,7 @@ export function DocControls({ doc, variant, vertical = false, className }: Props
   return (
     <div
       data-testid={variant === "rail" ? "rail-tools" : undefined}
-      className={cn("flex items-center gap-1", vertical && "flex-col", className)}
+      className={cn("flex items-center gap-0.5", vertical && "flex-col gap-1", className)}
     >
       {doc?.readable ? (
         <>
