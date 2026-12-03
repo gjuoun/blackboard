@@ -17,5 +17,8 @@
     "format": "biome format --write .",
     "format:check": "bunx biome check --formatter-enabled=true --linter-enabled=false --assist-enabled=false .",
     "test": "bun test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8"
   }
 }
