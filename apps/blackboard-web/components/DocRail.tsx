@@ -53,7 +53,7 @@ export function DocRail({ doc, collapsed, toc, children }: Props) {
           data-testid="back-to-inbox"
           aria-label="Back to inbox"
           title="Back to inbox"
-          className="text-muted-foreground hover:text-foreground inline-flex size-8 items-center justify-center rounded-md"
+          className="text-muted-foreground hover:text-foreground ml-auto inline-flex size-8 items-center justify-center rounded-md"
         >
           <House className="size-4" aria-hidden />
         </Link>
