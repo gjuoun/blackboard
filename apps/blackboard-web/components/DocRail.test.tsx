@@ -21,11 +21,11 @@ function render(over: { collapsed?: boolean } = {}) {
  * the middle, the reading tools at the bottom edge. The top bar must not also render them.
  */
 describe("DocRail", () => {
-  test("the head carries the brand and one back link", () => {
+  test("the head carries the brand and one collapse toggle", () => {
     const html = render();
     expect(html).toContain('data-testid="rail-head"');
     expect(html).toContain('aria-label="Blackboard inbox"');
-    expect(html.match(/data-testid="back-to-inbox"/g)?.length).toBe(1);
+    expect(html).toContain('aria-label="Collapse sidebar"');
     expect(html).toContain("Blackboard");
   });
 
@@ -52,6 +52,6 @@ describe("DocRail", () => {
     expect(html).toContain('data-collapsed="true"');
     expect(html).not.toContain('data-testid="toc"');
     expect(html).toContain('data-testid="toggle-toc"');
-    expect(html).toContain('aria-label="Back to inbox"');
+    expect(html).toContain('aria-label="Expand sidebar"');
   });
 });
