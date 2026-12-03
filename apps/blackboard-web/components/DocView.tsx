@@ -190,8 +190,9 @@ export function DocView({ session, title, path, html, initialComments, header, t
   const cmW = resizing?.which === "cm" ? resizing.width : chrome.cmW;
   const vars: Record<string, string> = {};
   if (desktop) {
-    // Closed Contents leaves a 44px strip, not nothing: the brand and the reading tools live there.
-    if (!(chrome.tocOpen && toc)) vars["--toc-w"] = "44px";
+    // Closed Contents leaves a 40px strip, not nothing: the brand and the reading tools live there
+    // — one icon-sm button (32px) plus 4px a side. Anything wider reads as a second column.
+    if (!(chrome.tocOpen && toc)) vars["--toc-w"] = "40px";
     else if (resizing?.which === "toc") vars[`--toc-w`] = `${resizing.width}px`;
     if (!chrome.cmOpen) vars["--cm-w"] = "0px";
     else if (resizing?.which === "cm") vars[`--cm-w`] = `${resizing.width}px`;

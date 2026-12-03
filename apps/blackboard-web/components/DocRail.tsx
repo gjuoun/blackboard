@@ -11,7 +11,7 @@ import { useNav } from "./nav";
 
 type Props = {
   doc: DocInfo;
-  /** The reader closed Contents: the column keeps a 44px strip so the brand and the tools stay reachable. */
+  /** The reader closed Contents: the column keeps a 40px strip so the brand and the tools stay reachable. */
   collapsed: boolean;
   toc: ReactNode;
   /** The drag grip, drawn over the column's right edge. */
