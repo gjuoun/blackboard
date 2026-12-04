@@ -126,11 +126,40 @@ jobs:
           PREID: ${{ inputs.preid }}
         run: |
           set -euo pipefail
-          if [ "$BUMP" = "prerelease" ]; then
-            npm version prerelease --preid="$PREID" --no-git-tag-version >/dev/null
-          else
-            npm version "$BUMP" --no-git-tag-version >/dev/null
-          fi
+          # `npm version` cannot run in this workspace member — the package depends on
+          # `workspace:*` siblings and npm rejects that protocol (EUNSUPPORTEDPROTOCOL). Bump
+          # the version field in place instead, with semver's own rules.
+          node - <<'JS'
+          const fs = require("node:fs");
+          const file = "package.json";
+          const src = fs.readFileSync(file, "utf8");
+          const cur = JSON.parse(src).version;
+          const [core, pre = ""] = cur.split("-");
+          const [maj, min, pat] = core.split(".").map(Number);
+          const bump = process.env.BUMP;
+          const preid = process.env.PREID || "beta";
+          let next;
+          if (bump === "prerelease") {
+            const m = pre.match(new RegExp("^" + preid + "\\.(\\d+)$"));
+            next = pre
+              ? m
+                ? `${core}-${preid}.${Number(m[1]) + 1}`
+                : `${core}-${preid}.0`
+              : `${maj}.${min}.${pat + 1}-${preid}.0`; // semver bumps patch off a stable version
+          } else if (bump === "major") {
+            // semver: off a prerelease, major only increments when minor or patch is non-zero
+            next = `${min !== 0 || pat !== 0 || !pre ? maj + 1 : maj}.0.0`;
+          } else if (bump === "minor") {
+            next = `${maj}.${pat !== 0 || !pre ? min + 1 : min}.0`;
+          } else if (bump === "patch") {
+            next = `${maj}.${min}.${pre ? pat : pat + 1}`;
+          } else {
+            console.error(`unknown bump: ${bump}`);
+            process.exit(1);
+          }
+          fs.writeFileSync(file, src.replace(/("version":\s*")[^"]+(")/, `$1${next}$2`));
+          console.log(`version ${cur} -> ${next}`);
+          JS
           version=$(node -p "require('./package.json').version")
           tag="v$version"
           if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
@@ -142,9 +171,12 @@ jobs:
             *-*) echo "DIST_TAG=beta" >> "$GITHUB_ENV" ;;
             *)   echo "DIST_TAG=latest" >> "$GITHUB_ENV" ;;
           esac
+          # Both snapshots bake the version string in, so a bump reds them on main unless the
+          # release commit carries the regenerated files.
+          UPDATE_SNAPSHOTS=1 bun test test/cli-snapshot.test.ts test/wire-snapshot.test.ts
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.json
+          git add package.json test/cli-snapshot.json test/wire-snapshot.json
           git commit -m "chore(release): $tag [skip ci]"
           git tag -a "$tag" -m "$tag"
           echo "TAG=$tag" >> "$GITHUB_ENV"
