@@ -184,6 +184,15 @@ jobs:
       - name: Upgrade npm for trusted publishing
         run: npm install -g npm@latest
 
+      - name: OIDC claims (diagnostic)
+        # Prints what npm will see when it exchanges this job's OIDC token. No secret: the JWT
+        # itself is never echoed, only its decoded claims.
+        run: |
+          set -euo pipefail
+          url="${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=npm:registry.npmjs.org"
+          tok=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "$url" | jq -r .value)
+          echo "$tok" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq '{sub, repository, job_workflow_ref, workflow_ref, ref, environment, event_name}'
+
       - name: Publish to npm
         # Trusted publishing exchanges this job's OIDC token for a publish credential;
         # NODE_AUTH_TOKEN is the fallback while trusted publishing is not wired yet.
