@@ -1,6 +1,6 @@
 {
   "name": "@gjuoun/blackboard",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Local web app for reading planning docs and commenting on the text, with a CLI so coding agents can join the review",
   "keywords": [
     "markdown",

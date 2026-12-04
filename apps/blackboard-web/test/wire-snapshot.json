@@ -5,7 +5,7 @@
     "headers": {
       "content-type": "application/json"
     },
-    "body": "{\"success\":true,\"data\":{\"app\":\"blackboard\",\"version\":\"0.3.0\"}}"
+    "body": "{\"success\":true,\"data\":{\"app\":\"blackboard\",\"version\":\"0.3.1\"}}"
   },
   "comments.GET.unknown-session": {
     "status": 400,
