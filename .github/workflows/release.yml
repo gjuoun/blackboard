@@ -5,10 +5,10 @@ name: release
 # merged since the previous tag. The published package is apps/blackboard-web —
 # the workspace root is private and never ships.
 #
-# Auth: prefers OIDC trusted publishing. Until `npm trust github --allow-publish`
-# is wired for @gjuoun/blackboard the publish step falls back to the NPM_TOKEN
-# secret (the env is only set when the secret exists, and --provenance needs the
-# id-token permission either way).
+# Auth: OIDC trusted publishing only (npmjs → package → Settings → Trusted publishing →
+# GitHub Actions, with "npm publish" ticked under Allowed actions; a fresh entry allows only
+# staged publishes and answers `E403 … OIDC permission denied for this action`). There is no
+# NPM_TOKEN secret and there must not be one.
 
 on:
   workflow_dispatch:
@@ -72,15 +72,9 @@ jobs:
           bun test
 
       # `npm publish --ignore-scripts` skips prepublishOnly, so artifacts are built here.
-      - name: Build app
-        run: bun run build
-
-      - name: Assemble server
-        run: bun run build:server
-
-      - name: Build CLI
-        run: bun run build:cli
-
+      # The BUILD steps run AFTER the version bump: the CLI bundle inlines package.json's version
+      # (bin/blackboard.ts prints pkg.version), so building first publishes an artifact that
+      # reports the previous version.
       - name: Collect merged PRs since last tag
         env:
           GH_TOKEN: ${{ github.token }}
@@ -181,6 +175,15 @@ jobs:
           git tag -a "$tag" -m "$tag"
           echo "TAG=$tag" >> "$GITHUB_ENV"
 
+      - name: Build app
+        run: bun run build
+
+      - name: Assemble server
+        run: bun run build:server
+
+      - name: Build CLI
+        run: bun run build:cli
+
       - name: Upgrade npm for trusted publishing
         run: npm install -g npm@latest
 
@@ -194,12 +197,10 @@ jobs:
           echo "$tok" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq '{sub, repository, job_workflow_ref, workflow_ref, ref, environment, event_name}'
 
       - name: Publish to npm
-        # Trusted publishing exchanges this job's OIDC token for a publish credential;
-        # NODE_AUTH_TOKEN is the fallback while trusted publishing is not wired yet.
+        # Trusted publishing only: the job's OIDC token is exchanged for a short-lived publish
+        # credential. No NPM_TOKEN fallback — a stale secret would silently override OIDC.
         working-directory: apps/blackboard-web
         run: npm publish --access public --provenance --ignore-scripts --tag "$DIST_TAG"
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Push commit and tag
         run: |
