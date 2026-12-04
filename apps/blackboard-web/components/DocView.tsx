@@ -111,7 +111,7 @@ export function DocView({ session, title, path, html, initialComments, header, t
     virtVersion: virt.version,
     // A click on a commented passage must land in the Comments surface even when it is closed:
     // the same open the Comment button asks for, so there is no second way to show the panel.
-    revealComments: () => setChrome({ cmOpen: true }),
+    revealComments: () => setChrome(desktop ? { cmOpen: true } : { sheet: "cm" }),
   });
 
   // In a virtualized doc an in-doc `#heading` link may point at an unmounted block: the native
