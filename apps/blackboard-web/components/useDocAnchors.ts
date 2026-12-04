@@ -12,6 +12,51 @@ export type Draft = { selector: QuoteSelector; top: number; left: number };
 // CSS Custom Highlight API: Chrome 105+, Safari 17.2+. Absent elsewhere; comments still list.
 const highlights = () => (typeof CSS !== "undefined" && "highlights" in CSS ? CSS.highlights : null);
 
+/** How long a click waits for the Comments surface to mount its item; then it gives up. */
+const REVEAL_PATIENCE = 1500;
+/** The poll's step. A fresh panel mounts well inside one or two of these. */
+const REVEAL_STEP = 16;
+/** How long a freshly focused comment keeps the flash animation (the stylesheet's `bb-flash`). */
+const FLASH_MS = 900;
+
+/** The comment's item as the Comments surface renders it. */
+const itemOf = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-testid=comment-item][data-id="${id}"]`);
+
+/**
+ * Wait — bounded — for the comment's item to be in the DOM, then hand it to `onItem` exactly once.
+ * A closed surface mounts its panel a commit or more after the click asked for it, so this is what
+ * separates "the click did something" from "the surface opened and the item was never looked at".
+ * Gives up silently when the item never arrives (a comment the panel filters out); the returned
+ * function cancels the wait, which is what unmount does.
+ */
+export function awaitCommentItem(id: string, onItem: (item: HTMLElement) => void): () => void {
+  const deadline = Date.now() + REVEAL_PATIENCE;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let settled = false;
+  const step = () => {
+    timer = null;
+    if (settled) return;
+    const item = itemOf(id);
+    if (item) {
+      settled = true;
+      onItem(item);
+      return;
+    }
+    if (Date.now() >= deadline) {
+      settled = true;
+      return;
+    }
+    timer = setTimeout(step, REVEAL_STEP);
+  };
+  timer = setTimeout(step, 0);
+  return () => {
+    settled = true;
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+  };
+}
+
 /** A virtualized doc's live handle: its text map covers the whole document, mounted or not. */
 export type VirtMapSource = { textMap(): TextMap | null };
 
@@ -28,12 +73,15 @@ export function useDocAnchors({
   bodyRef,
   virt,
   virtVersion,
+  revealComments,
 }: {
   comments: RenderedComment[];
   html: string;
   bodyRef: RefObject<HTMLElement | null>;
   virt: VirtMapSource;
   virtVersion: number;
+  /** Bring the Comments surface on screen: the rail on desktop, the sheet on a phone. */
+  revealComments?: () => void;
 }) {
   const mainRef = useRef<HTMLElement>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -41,6 +89,19 @@ export function useDocAnchors({
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
   const [anchors, setAnchors] = useState<Record<string, TextRange | null>>({});
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const revealStop = useRef<(() => void) | null>(null);
+
+  // Neither the wait for a mounting item nor the flash timer outlives the component.
+  useEffect(
+    () => () => {
+      revealStop.current?.();
+      revealStop.current = null;
+      if (flashTimer.current !== null) clearTimeout(flashTimer.current);
+      flashTimer.current = null;
+    },
+    [],
+  );
 
   // The doc's text in comment coordinates: the virtualizer's whole-document map when it took
   // over, the live walk otherwise (identical to a plain doc, which it is).
@@ -149,20 +210,37 @@ export function useDocAnchors({
     setHoverId(null);
   }, []);
 
+  // Scroll a comment's item into view, focus it and flash it — the click's visible outcome.
+  const land = useCallback((id: string, item: HTMLElement) => {
+    item.scrollIntoView({ block: "center", behavior: "smooth" });
+    item.focus({ preventScroll: true });
+    setFlashId(id);
+    if (flashTimer.current !== null) clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlashId((cur) => (cur === id ? null : cur)), FLASH_MS);
+  }, []);
+
   // Clicking highlighted text focuses its comment; clicking plain text clears the focus.
   const onDocClick = useCallback(
     (e: React.MouseEvent<HTMLElement>) => {
       if (!getSelection()?.isCollapsed) return;
       const id = hitAt(e.clientX, e.clientY);
+      // Set before the surface opens, so the item wears the active ring on its very first paint.
       setActiveId(id);
       if (!id) return;
-      const item = document.querySelector<HTMLElement>(`[data-testid=comment-item][data-id="${id}"]`);
-      item?.scrollIntoView({ block: "center", behavior: "smooth" });
-      item?.focus({ preventScroll: true });
-      setFlashId(id);
-      setTimeout(() => setFlashId((cur) => (cur === id ? null : cur)), 900);
+      // Ask for the Comments surface on every hit: a no-op when it is already open, the mount
+      // that makes the item findable when it is closed.
+      revealComments?.();
+      revealStop.current?.();
+      revealStop.current = null;
+      const item = itemOf(id);
+      if (item) return land(id, item);
+      // The panel is not in the DOM yet: wait for it, then land on the item that mounts.
+      revealStop.current = awaitCommentItem(id, (el) => {
+        revealStop.current = null;
+        land(id, el);
+      });
     },
-    [hitAt],
+    [hitAt, land, revealComments],
   );
 
   // Selecting a comment scrolls its passage into view.
